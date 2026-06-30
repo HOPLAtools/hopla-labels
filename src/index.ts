@@ -1,0 +1,14 @@
+// @hopla/labels — shared label-PDF core for PhoneTest + SheetCompare.
+// Pure + Cloudflare-Workers-safe (pdf-lib + @pdf-lib/fontkit are peerDeps).
+// BRING-YOUR-OWN-FONT: generateLabelsPdf takes the body font bytes (the package
+// ships no SF Pro font — it is Apple-licensed). Logo + icons are bundled.
+
+export {
+  encode,
+  drawBarcode,
+  totalModules,
+  moduleWidths,
+  BAR_WIDTH_REDUCTION,
+} from './barcode';
+export { generateLabelsPdf } from './labelGenerator';
+export type { ProductLabelData } from './types';
