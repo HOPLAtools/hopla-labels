@@ -62,3 +62,24 @@ describe('getEsnText — absence and legacy shapes', () => {
     expect(getEsnText(label({ blacklistStatus: 'clean', financed: 'FINANCED' }))).toBe('FIN');
   });
 });
+
+describe('getEsnText — 1.1.0: a blacklist word disqualifies from either axis', () => {
+  it('🔴 blacklistStatus clean + financed Blacklisted is BLK, not CLN', () => {
+    // The live device that exposed this: SheetCompare IMEI 353137101408311 reads
+    // blacklist_status='clean', financed_status='Blacklisted', esn_status='Lost or Stolen'.
+    // isStolen already tested both fields; isBlacked tested only the first, so the theft word
+    // was discarded and the sticker said CLEAN.
+    expect(getEsnText(label({ blacklistStatus: 'clean', financed: 'Blacklisted', networkStatus: 'locked' }))).toBe(
+      'BLK',
+    );
+  });
+
+  it('a blocked verdict on the finance axis also disqualifies', () => {
+    expect(getEsnText(label({ blacklistStatus: 'clean', financed: 'Blocked' }))).toBe('BLK');
+  });
+
+  it('does not disturb the ordinary cases', () => {
+    expect(getEsnText(label({ blacklistStatus: 'clean', financed: 'financed' }))).toBe('FIN');
+    expect(getEsnText(label({ blacklistStatus: 'clean', financed: 'clean' }))).toBe('CLN');
+  });
+});

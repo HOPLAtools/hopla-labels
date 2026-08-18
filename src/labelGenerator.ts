@@ -103,7 +103,12 @@ export function getEsnText(label: ProductLabelData): string {
     // "clean" — so the perfectly ordinary value 'unknown' printed BLK. `parseBlacklist` in
     // SheetCompare genuinely returns 'unknown' for a vendor value it cannot classify, and those
     // rows have reached production, so an ambiguous answer was being printed as an accusation.
-    const isBlacked = /blacklist|block/i.test(bl);
+    //
+    // 🔴 BOTH AXES, like `isStolen` above. Reading only `bl` was an asymmetry with a real victim:
+    // a handset carrying blacklistStatus 'clean' + financed 'Blacklisted' printed CLN — a CLEAN
+    // sticker on a device the vendor reports stolen. The two fields are the caller's two SOURCES,
+    // not two different questions; a theft or blacklist word is disqualifying wherever it arrives.
+    const isBlacked = /blacklist|block/i.test(bl) || /blacklist|block/i.test(fin);
 
     // 🔴 The producer emits 'financed' (SheetCompare's product-labels.ts passes
     // `sickw.financed_status` straight through), never the string "true", so this branch had never
