@@ -1,6 +1,6 @@
 {
   "name": "@hopla/labels",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shared label-PDF core for PhoneTest + SheetCompare — CODE128 barcode + pdf-lib product-label generator (Workers-safe, bring-your-own-font).",
   "author": "Julio Moreno",
   "license": "MIT",

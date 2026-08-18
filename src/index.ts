@@ -10,5 +10,5 @@ export {
   moduleWidths,
   BAR_WIDTH_REDUCTION,
 } from './barcode';
-export { generateLabelsPdf } from './labelGenerator';
+export { generateLabelsPdf, getEsnText } from './labelGenerator';
 export type { ProductLabelData } from './types';

@@ -81,21 +81,48 @@ function drawSep(page: PDFPage, y: number): void {
     });
 }
 
-function getEsnText(label: ProductLabelData): string {
-    const bl = label.blacklistStatus;
-    const fin = label.financed;
-    const isStolen = (bl && /stolen|lost/i.test(bl)) || (fin && /stolen|lost/i.test(fin));
-    const isClean = bl && /clean/i.test(bl);
-    const isBlacked = bl && !/clean/i.test(bl);
-    const isUnk = /unk/i.test(String(fin));
-    const isFin = fin === "true";
-    const net = label.networkStatus || "";
-    const isUnlocked = net && /unlock/i.test(net);
+/**
+ * The one-token ESN verdict printed on the label.
+ *
+ * 🔴 This ends up on a PHYSICAL label handed to a counterparty, so the failure modes are not
+ * symmetric: printing CLN on a bad device loses money once, printing BLK on an ambiguous one is a
+ * theft accusation about someone else's handset. Precedence is worst-first, and every token must
+ * be earned by a POSITIVE match — never by "it did not say clean".
+ *
+ * Exported for tests: it is the whole decision, and until 2026-08-18 nothing covered it, which is
+ * how the three defects below survived a release.
+ */
+export function getEsnText(label: ProductLabelData): string {
+    const bl = String(label.blacklistStatus ?? "");
+    const fin = String(label.financed ?? "");
+    const net = String(label.networkStatus ?? "");
 
-    if (isBlacked) return "BLK";
-    if (isUnlocked && isClean) return "CLN";
+    const isStolen = /stolen|lost/i.test(bl) || /stolen|lost/i.test(fin);
+
+    // 🔴 POSITIVE match. This was `bl && !/clean/i.test(bl)` — i.e. anything that is not the word
+    // "clean" — so the perfectly ordinary value 'unknown' printed BLK. `parseBlacklist` in
+    // SheetCompare genuinely returns 'unknown' for a vendor value it cannot classify, and those
+    // rows have reached production, so an ambiguous answer was being printed as an accusation.
+    const isBlacked = /blacklist|block/i.test(bl);
+
+    // 🔴 The producer emits 'financed' (SheetCompare's product-labels.ts passes
+    // `sickw.financed_status` straight through), never the string "true", so this branch had never
+    // once rendered. `true` stays accepted for any caller still passing the old shape.
+    const isFin = /financed/i.test(fin) || fin === "true";
+
+    // 'unknown' from EITHER axis is an unknown, not a blacklist and not a clean.
+    const isUnk = /unk/i.test(bl) || /unk/i.test(fin);
+    const isClean = /clean/i.test(bl);
+    const isUnlocked = /unlock/i.test(net);
+
     if (isStolen) return "STO";
+    if (isBlacked) return "BLK";
+    // 🔴 The debt check now runs BEFORE the unlocked-and-clean shortcut. That shortcut sat above
+    // `isFin`, so a financed handset that happened to be network-unlocked printed CLN — the label
+    // said "fine" about a device carrying carrier debt. The shortcut is kept (an unlocked, clean
+    // device is genuinely CLN) but can no longer hide a flag.
     if (isFin) return "FIN";
+    if (isUnlocked && isClean) return "CLN";
     if (isUnk) return "UNK";
     if (isClean) return "CLN";
     return "UNK";
