@@ -10,5 +10,7 @@ export {
   moduleWidths,
   BAR_WIDTH_REDUCTION,
 } from './barcode';
-export { generateLabelsPdf, getEsnText } from './labelGenerator';
+// wrapLabelNote: the note exactly as the label wraps it — a caller can preview the limit live.
+export { generateLabelsPdf, getEsnText, wrapLabelNote, fitTextToWidth } from './labelGenerator';
+export type { MeasureText } from './labelGenerator';
 export type { ProductLabelData } from './types';

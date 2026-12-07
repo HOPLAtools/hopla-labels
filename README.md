@@ -47,6 +47,18 @@ const pdfBytes: Uint8Array = await generateLabelsPdf(labels, {
 `new Response(pdfBytes)` in a Worker, or write it to disk in Electron). Each
 `ProductLabelData` renders one 50.8mm × 101.6mm (144pt × 288pt) page.
 
+### Optional fields (1.2.0)
+
+Both are optional — a label without them prints exactly as in 1.1.0.
+
+- `notes?: string | null` — printed in the band between Warranty and Battery: two lines at
+  10 pt, wrapped by measured width, the second cut with "…" when longer. It is printed, so keep
+  personal and contact data out. `wrapLabelNote(text, measure, maxWidth)` returns the lines
+  exactly as the label wraps them, for a live preview.
+- `regraded?: boolean` — the grade on the label differs from what the supplier declared.
+  Prints a black **REGRADED** tag at the right of the condition row; the condition text shrinks
+  (down to 7 pt) to sit beside it, then is cut with "…".
+
 ### Barcode primitives
 
 ```ts

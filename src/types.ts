@@ -33,4 +33,17 @@ export interface ProductLabelData {
     financed: string | null;
     appleCare: boolean;
     bestBuyers: string | null;
+    // ── 1.2.0 — both OPTIONAL: a caller that sends neither gets the 1.1.0 label ──
+    /**
+     * Short free-text note printed in the band between Warranty and Battery: two lines at
+     * 10 pt, wrapped by measured width, cut with "…" when longer. Empty/whitespace = nothing.
+     * The caller is responsible for keeping personal or contact data out (it is printed).
+     */
+    notes?: string | null;
+    /**
+     * The device was REGRADED: the grade/deductions on this label differ from what the supplier
+     * declared (supplier vs buyer — not the printer's own grading history; Robert, 2026-12-04).
+     * Prints a "REGRADED" tag on the condition row.
+     */
+    regraded?: boolean;
 }

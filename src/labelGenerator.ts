@@ -57,6 +57,26 @@ const LOGO_W = 30;
 const LOGO_H = 34;
 
 const BLACK = rgb(0, 0, 0);
+const WHITE = rgb(1, 1, 1);
+
+// Note band (1.2.0): two lines between Warranty (baseline 139) and the battery top separator
+// (102). Baselines 14 and 27 pt under Warranty ≈ 125 and 112 — the descender of line 2 clears
+// the separator by ~7 pt. Layout from Julio's plan `regrade-and-label-notes` (Task L1).
+const NOTE_FONT = 10;
+const NOTE_LINE_1 = 14;
+const NOTE_LINE_2 = 27;
+const NOTE_MAX_LINES = 2;
+const ELLIPSIS = "…";
+
+// Regraded tag (1.2.0): a black tag with white bold capitals, right-aligned on the condition row.
+// Filled black prints crisply on thermal labels and reads at a glance in a box of devices. The
+// condition text shrinks (down to CONDITION_MIN_FONT) to sit beside it, then is cut with "…".
+const REGRADED_TEXT = "REGRADED";
+const REGRADED_FONT = 6;
+const REGRADED_PAD_X = 2.5;
+const REGRADED_H = 9;
+const REGRADED_GAP = 4; // between the condition text and the tag
+const CONDITION_MIN_FONT = 7;
 
 // Bottom section: fixed positions in pt FROM PAGE BOTTOM
 // Calculated for even visual spacing:
@@ -143,6 +163,89 @@ function getNetwork(label: ProductLabelData): string {
     // when the source skips prettifyStatus for some reason).
     if (/[A-Z]/.test(word)) return word;
     return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/** Width of a string in pt at the size the caller has in mind. */
+export type MeasureText = (text: string) => number;
+
+/**
+ * The note as it prints: at most `maxLines` lines, each no wider than `maxWidth` by `measure`.
+ * Whitespace and control characters collapse to single spaces; empty → []. Words fill a line
+ * left to right; a word wider than a whole line is broken by characters. Text that does not
+ * fit ends the last line with "…". Pure — exported for tests.
+ */
+export function wrapLabelNote(
+    raw: string | null | undefined,
+    measure: MeasureText,
+    maxWidth: number,
+    maxLines: number = NOTE_MAX_LINES,
+): string[] {
+    // eslint-disable-next-line no-control-regex
+    const text = String(raw ?? "").replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
+    if (!text || maxLines < 1) return [];
+
+    const lines: string[] = [];
+    let line = "";
+    let overflow = false;
+    const words = text.split(" ");
+
+    outer: for (let w = 0; w < words.length; w++) {
+        let word = words[w];
+        while (word) {
+            const candidate = line ? `${line} ${word}` : word;
+            if (measure(candidate) <= maxWidth) {
+                line = candidate;
+                word = "";
+                break;
+            }
+            if (line) {
+                // The word starts the next line.
+                lines.push(line);
+                line = "";
+                if (lines.length === maxLines) {
+                    overflow = true;
+                    break outer;
+                }
+                continue;
+            }
+            // A single word wider than a line: take as many characters as fit.
+            let n = word.length - 1;
+            while (n > 1 && measure(word.slice(0, n)) > maxWidth) n--;
+            lines.push(word.slice(0, n));
+            word = word.slice(n);
+            if (lines.length === maxLines) {
+                overflow = word.length > 0 || w < words.length - 1;
+                break outer;
+            }
+        }
+    }
+    if (!overflow && line) lines.push(line);
+    if (overflow && lines.length > 0) {
+        // Cut the last line so "…" fits after it.
+        let last = lines[lines.length - 1];
+        while (last && measure(`${last}${ELLIPSIS}`) > maxWidth) last = last.slice(0, -1);
+        lines[lines.length - 1] = `${last.trimEnd()}${ELLIPSIS}`;
+    }
+    return lines;
+}
+
+/**
+ * Fit one line of text into `maxWidth`: the largest size from `maxSize` down to `minSize`
+ * (0.5 pt steps) at which it fits; at `minSize` it is cut with "…". Pure — exported for tests.
+ */
+export function fitTextToWidth(
+    text: string,
+    measureAt: (text: string, size: number) => number,
+    maxWidth: number,
+    maxSize: number,
+    minSize: number,
+): { text: string; size: number } {
+    for (let size = maxSize; size >= minSize; size -= 0.5) {
+        if (measureAt(text, size) <= maxWidth) return { text, size };
+    }
+    let cut = text;
+    while (cut && measureAt(`${cut}${ELLIPSIS}`, minSize) > maxWidth) cut = cut.slice(0, -1);
+    return { text: cut ? `${cut.trimEnd()}${ELLIPSIS}` : "", size: minSize };
 }
 
 // ============================================
@@ -233,7 +336,30 @@ export async function generateLabelsPdf(
         y -= MED_GAP;
         let cond = label.gradeName || "";
         if (label.deductionAbbrevs) cond += cond ? ` | ${label.deductionAbbrevs}` : label.deductionAbbrevs;
-        page.drawText(cond, { x: MARGIN, y, size: FONT_DEFAULT, font, color: BLACK });
+        if (label.regraded === true) {
+            // Tag at the right edge; the condition text shrinks to sit beside it (1.2.0).
+            const tagW = bold.widthOfTextAtSize(REGRADED_TEXT, REGRADED_FONT) + 2 * REGRADED_PAD_X;
+            const tagX = PAGE_WIDTH - MARGIN - tagW;
+            const tagY = y - 2; // bottom edge just under the baseline, centred on the cap height
+            page.drawRectangle({ x: tagX, y: tagY, width: tagW, height: REGRADED_H, color: BLACK });
+            page.drawText(REGRADED_TEXT, {
+                x: tagX + REGRADED_PAD_X,
+                y: tagY + (REGRADED_H - REGRADED_FONT * 0.72) / 2,
+                size: REGRADED_FONT,
+                font: bold,
+                color: WHITE,
+            });
+            const fit = fitTextToWidth(
+                cond,
+                (s, size) => font.widthOfTextAtSize(s, size),
+                tagX - REGRADED_GAP - MARGIN,
+                FONT_DEFAULT,
+                CONDITION_MIN_FONT,
+            );
+            if (fit.text) page.drawText(fit.text, { x: MARGIN, y, size: fit.size, font, color: BLACK });
+        } else {
+            page.drawText(cond, { x: MARGIN, y, size: FONT_DEFAULT, font, color: BLACK });
+        }
 
         // ── Separator ────────────────────────────────────────────
         y -= SMALL_GAP;
@@ -282,6 +408,20 @@ export async function generateLabelsPdf(
                 const wtW = font.widthOfTextAtSize(wt, FONT_DEFAULT);
                 page.drawImage(acI, { x: valX + wtW + 3, y: y - 1, width: ICON_SZ, height: ICON_SZ });
             }
+        }
+
+        // ── Note (1.2.0, optional) ───────────────────────────────
+        // Two lines in the free band under Warranty; nothing else on the label moves.
+        {
+            const noteLines = wrapLabelNote(
+                label.notes,
+                (s) => font.widthOfTextAtSize(s, NOTE_FONT),
+                PAGE_WIDTH - 2 * MARGIN,
+            );
+            const offsets = [NOTE_LINE_1, NOTE_LINE_2];
+            noteLines.forEach((text, i) => {
+                page.drawText(text, { x: MARGIN, y: y - offsets[i], size: NOTE_FONT, font, color: BLACK });
+            });
         }
 
         // ══════════════════════════════════════════════════════════
