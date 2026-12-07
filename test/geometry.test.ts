@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { recordDraws, hasTestFont, FULL_LABEL, type Draw } from './recordDraws';
 import type { ProductLabelData } from '../src/types';
 
-// 🔴 A PHYSICAL label: the two new optional fields must stay inside their own space and never
+// 🔴 A PHYSICAL label: the new optional note must stay inside its own space and never
 // move anything else. Geometry from Julio's plan `regrade-and-label-notes` (Task L1): the note
 // lives between Warranty (baseline 139) and the battery top separator (102) — no note text
 // below y = 105 or above y = 136.
@@ -42,40 +42,13 @@ describe.skipIf(!hasTestFont)('notes on the label', () => {
   });
 });
 
-describe.skipIf(!hasTestFont)('the REGRADED tag', () => {
-  it('draws a black tag with white "REGRADED" at the right edge of the condition row', async () => {
-    const p = await page({ regraded: true });
-    const tagText = texts(p).find((t) => t.text === 'REGRADED');
-    expect(tagText).toBeDefined();
-    expect(tagText!.size).toBe(6);
-    const rects = p.filter((d): d is Extract<Draw, { op: 'rect' }> => d.op === 'rect');
-    const tag = rects.find((r) => r.y === 213 && r.h === 9);
-    expect(tag).toBeDefined();
-    expect(tag!.x + tag!.w).toBeCloseTo(137, 3); // right margin
-    // Between the two separators around the condition row (229 and 207).
-    expect(tag!.y).toBeGreaterThan(207);
-    expect(tag!.y + tag!.h).toBeLessThan(229);
-  });
-
-  it('keeps the condition text at 10 pt when it fits beside the tag', async () => {
-    const cond = texts(await page({ regraded: true })).find((t) => t.y === 215 && t.text.startsWith('B'));
-    expect(cond).toEqual({ op: 'text', text: 'B | SCR - BAT', x: 7, y: 215, size: 10 });
-  });
-
-  it('shrinks a long condition text so it never runs under the tag', async () => {
-    const p = await page({ regraded: true, deductionAbbrevs: 'SCR - BAT - CAM - FID - BCK - LCD' });
-    const tag = p.find((d): d is Extract<Draw, { op: 'rect' }> => d.op === 'rect' && d.y === 213)!;
-    const cond = texts(p).find((t) => t.y === 215 && t.text.startsWith('B'))!;
-    expect(cond.size).toBeLessThan(10);
-    expect(cond.size).toBeGreaterThanOrEqual(7);
-    expect(tag.x).toBeGreaterThan(cond.x); // tag is to the right of the text start
-  });
-
-  it('adding the tag changes only the condition row', async () => {
-    const plain = await page({});
-    const tagged = await page({ regraded: true });
-    const strip = (ds: Draw[]) =>
-      ds.filter((d) => !((d.op === 'text' && d.y >= 213 && d.y <= 222) || (d.op === 'rect' && d.y === 213)));
-    expect(strip(tagged)).toEqual(strip(plain));
+describe.skipIf(!hasTestFont)('a regraded device prints the normal label — never a "regraded" mark', () => {
+  // Robert, 2026-12-07: "I dont want nor need the label to say it was regraded." The new grade
+  // is the only difference. Rejected: a REGRADED tag on the condition row (first draft of #2).
+  it('a stray `regraded` flag from a caller changes nothing on the label', async () => {
+    const plain = await page({ gradeName: 'C' });
+    const flagged = await page({ gradeName: 'C', regraded: true } as Partial<ProductLabelData>);
+    expect(flagged).toEqual(plain);
+    expect(texts(flagged).some((t) => /regrad/i.test(t.text))).toBe(false);
   });
 });

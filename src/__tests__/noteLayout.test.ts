@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { wrapLabelNote, fitTextToWidth } from '../index';
+import { wrapLabelNote } from '../index';
 
 // Fixed-width measure: every character is 5 pt, so a 50 pt line holds 10 characters.
 const mono = (s: string) => s.length * 5;
-const monoAt = (s: string, size: number) => s.length * size * 0.5;
 
 describe('wrapLabelNote — the note as the label prints it', () => {
   it('empty, whitespace or missing → nothing printed', () => {
@@ -46,23 +45,5 @@ describe('wrapLabelNote — the note as the label prints it', () => {
 
   it('exactly two full lines need no "…"', () => {
     expect(wrapLabelNote('abcd efghi jklm nopqr', mono, 50)).toEqual(['abcd efghi', 'jklm nopqr']);
-  });
-});
-
-describe('fitTextToWidth — the condition text beside the REGRADED tag', () => {
-  it('keeps the full size when it fits', () => {
-    expect(fitTextToWidth('B | SCR', monoAt, 100, 10, 7)).toEqual({ text: 'B | SCR', size: 10 });
-  });
-
-  it('shrinks in 0.5 pt steps until it fits', () => {
-    // 20 chars: 10pt → 100, 9pt → 90, 8.5pt → 85.
-    expect(fitTextToWidth('X'.repeat(20), monoAt, 86, 10, 7)).toEqual({ text: 'X'.repeat(20), size: 8.5 });
-  });
-
-  it('at the minimum size it cuts with "…"', () => {
-    const r = fitTextToWidth('X'.repeat(40), monoAt, 70, 10, 7);
-    expect(r.size).toBe(7);
-    expect(r.text.endsWith('…')).toBe(true);
-    expect(monoAt(r.text, 7)).toBeLessThanOrEqual(70);
   });
 });

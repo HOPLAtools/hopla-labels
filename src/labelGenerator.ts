@@ -57,7 +57,6 @@ const LOGO_W = 30;
 const LOGO_H = 34;
 
 const BLACK = rgb(0, 0, 0);
-const WHITE = rgb(1, 1, 1);
 
 // Note band (1.2.0): two lines between Warranty (baseline 139) and the battery top separator
 // (102). Baselines 14 and 27 pt under Warranty ≈ 125 and 112 — the descender of line 2 clears
@@ -67,16 +66,6 @@ const NOTE_LINE_1 = 14;
 const NOTE_LINE_2 = 27;
 const NOTE_MAX_LINES = 2;
 const ELLIPSIS = "…";
-
-// Regraded tag (1.2.0): a black tag with white bold capitals, right-aligned on the condition row.
-// Filled black prints crisply on thermal labels and reads at a glance in a box of devices. The
-// condition text shrinks (down to CONDITION_MIN_FONT) to sit beside it, then is cut with "…".
-const REGRADED_TEXT = "REGRADED";
-const REGRADED_FONT = 6;
-const REGRADED_PAD_X = 2.5;
-const REGRADED_H = 9;
-const REGRADED_GAP = 4; // between the condition text and the tag
-const CONDITION_MIN_FONT = 7;
 
 // Bottom section: fixed positions in pt FROM PAGE BOTTOM
 // Calculated for even visual spacing:
@@ -229,25 +218,6 @@ export function wrapLabelNote(
     return lines;
 }
 
-/**
- * Fit one line of text into `maxWidth`: the largest size from `maxSize` down to `minSize`
- * (0.5 pt steps) at which it fits; at `minSize` it is cut with "…". Pure — exported for tests.
- */
-export function fitTextToWidth(
-    text: string,
-    measureAt: (text: string, size: number) => number,
-    maxWidth: number,
-    maxSize: number,
-    minSize: number,
-): { text: string; size: number } {
-    for (let size = maxSize; size >= minSize; size -= 0.5) {
-        if (measureAt(text, size) <= maxWidth) return { text, size };
-    }
-    let cut = text;
-    while (cut && measureAt(`${cut}${ELLIPSIS}`, minSize) > maxWidth) cut = cut.slice(0, -1);
-    return { text: cut ? `${cut.trimEnd()}${ELLIPSIS}` : "", size: minSize };
-}
-
 // ============================================
 // Main generator
 // ============================================
@@ -336,30 +306,12 @@ export async function generateLabelsPdf(
         y -= MED_GAP;
         let cond = label.gradeName || "";
         if (label.deductionAbbrevs) cond += cond ? ` | ${label.deductionAbbrevs}` : label.deductionAbbrevs;
-        if (label.regraded === true) {
-            // Tag at the right edge; the condition text shrinks to sit beside it (1.2.0).
-            const tagW = bold.widthOfTextAtSize(REGRADED_TEXT, REGRADED_FONT) + 2 * REGRADED_PAD_X;
-            const tagX = PAGE_WIDTH - MARGIN - tagW;
-            const tagY = y - 2; // bottom edge just under the baseline, centred on the cap height
-            page.drawRectangle({ x: tagX, y: tagY, width: tagW, height: REGRADED_H, color: BLACK });
-            page.drawText(REGRADED_TEXT, {
-                x: tagX + REGRADED_PAD_X,
-                y: tagY + (REGRADED_H - REGRADED_FONT * 0.72) / 2,
-                size: REGRADED_FONT,
-                font: bold,
-                color: WHITE,
-            });
-            const fit = fitTextToWidth(
-                cond,
-                (s, size) => font.widthOfTextAtSize(s, size),
-                tagX - REGRADED_GAP - MARGIN,
-                FONT_DEFAULT,
-                CONDITION_MIN_FONT,
-            );
-            if (fit.text) page.drawText(fit.text, { x: MARGIN, y, size: fit.size, font, color: BLACK });
-        } else {
-            page.drawText(cond, { x: MARGIN, y, size: FONT_DEFAULT, font, color: BLACK });
-        }
+        // 🔴 NO "regraded" mark on the label. A regraded device gets the normal label with its new
+        // grade; "regraded" is shown only in the app's UI. Robert, 2026-12-07: "i have NEVER asked
+        // for a REGRADED tag on the label, just in the UI, so the new label can be printed. I dont
+        // want nor need the label to say it was regraded." Rejected: a black REGRADED tag on this
+        // row (built in the first draft of hopla-labels#2, removed before review).
+        page.drawText(cond, { x: MARGIN, y, size: FONT_DEFAULT, font, color: BLACK });
 
         // ── Separator ────────────────────────────────────────────
         y -= SMALL_GAP;
