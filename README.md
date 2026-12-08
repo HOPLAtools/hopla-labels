@@ -47,6 +47,17 @@ const pdfBytes: Uint8Array = await generateLabelsPdf(labels, {
 `new Response(pdfBytes)` in a Worker, or write it to disk in Electron). Each
 `ProductLabelData` renders one 50.8mm × 101.6mm (144pt × 288pt) page.
 
+### Optional note (1.2.0)
+
+`notes?: string | null` — printed in the band between Warranty and Battery, auto-sized: 2 lines at
+10 pt when it fits, else 2 lines at 8 pt, else 3 lines at 7 pt, cut with "…" if still longer. A
+label without it prints exactly as in 1.1.0. It is printed, so keep personal and contact data out.
+`layoutLabelNote(text, (t, size) => width, maxWidth)` returns `{ size, lines, offsets, truncated }`
+exactly as the label prints it, for a live preview.
+
+The label never says a device was regraded: a regraded device simply gets its new grade
+(Robert, 2026-12-07).
+
 ### Barcode primitives
 
 ```ts

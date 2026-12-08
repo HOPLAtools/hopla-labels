@@ -58,6 +58,23 @@ const LOGO_H = 34;
 
 const BLACK = rgb(0, 0, 0);
 
+// Note band (1.2.0): the free band between Warranty (baseline 139) and the battery top separator
+// (102). The note AUTO-SIZES (Julio, 2026-12-08, "option 1"): it prints at the largest of these
+// that holds it without cutting — Robert's original 2 lines at 10 pt (baselines 125 and 112), else
+// 2 lines at 8 pt, else 3 lines at 7 pt; if even that overflows the last line ends with "…".
+// Offsets are baselines UNDER the Warranty line; every tier keeps its cap height under Warranty
+// and its last descender above the separator.
+export interface NoteTier {
+    size: number;
+    offsets: number[];
+}
+export const NOTE_TIERS: readonly NoteTier[] = [
+    { size: 10, offsets: [14, 27] },
+    { size: 8, offsets: [11, 21] },
+    { size: 7, offsets: [11, 19.5, 28] },
+];
+const ELLIPSIS = "…";
+
 // Bottom section: fixed positions in pt FROM PAGE BOTTOM
 // Calculated for even visual spacing:
 //   FONT_FOOTER=8pt (cap≈6pt), FONT_IMEI=9.4pt (cap≈7pt)
@@ -143,6 +160,117 @@ function getNetwork(label: ProductLabelData): string {
     // when the source skips prettifyStatus for some reason).
     if (/[A-Z]/.test(word)) return word;
     return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+/** Width of a string in pt at the size the caller has in mind. */
+export type MeasureText = (text: string) => number;
+
+/**
+ * The note as it prints: at most `maxLines` lines, each no wider than `maxWidth` by `measure`.
+ * Whitespace and control characters collapse to single spaces; empty → []. Words fill a line
+ * left to right; a word wider than a whole line is broken by characters. Text that does not
+ * fit ends the last line with "…". Pure — exported for tests.
+ */
+function wrapNoteCore(
+    raw: string | null | undefined,
+    measure: MeasureText,
+    maxWidth: number,
+    maxLines: number,
+): { lines: string[]; truncated: boolean } {
+    // eslint-disable-next-line no-control-regex
+    const text = String(raw ?? "").replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
+    if (!text || maxLines < 1) return { lines: [], truncated: false };
+
+    const lines: string[] = [];
+    let line = "";
+    let overflow = false;
+    const words = text.split(" ");
+
+    outer: for (let w = 0; w < words.length; w++) {
+        let word = words[w];
+        while (word) {
+            const candidate = line ? `${line} ${word}` : word;
+            if (measure(candidate) <= maxWidth) {
+                line = candidate;
+                word = "";
+                break;
+            }
+            if (line) {
+                // The word starts the next line.
+                lines.push(line);
+                line = "";
+                if (lines.length === maxLines) {
+                    overflow = true;
+                    break outer;
+                }
+                continue;
+            }
+            // A single word wider than a line: take as many characters as fit.
+            let n = word.length - 1;
+            while (n > 1 && measure(word.slice(0, n)) > maxWidth) n--;
+            lines.push(word.slice(0, n));
+            word = word.slice(n);
+            if (lines.length === maxLines) {
+                overflow = word.length > 0 || w < words.length - 1;
+                break outer;
+            }
+        }
+    }
+    if (!overflow && line) lines.push(line);
+    if (overflow && lines.length > 0) {
+        // Cut the last line so "…" fits after it.
+        let last = lines[lines.length - 1];
+        while (last && measure(`${last}${ELLIPSIS}`) > maxWidth) last = last.slice(0, -1);
+        lines[lines.length - 1] = `${last.trimEnd()}${ELLIPSIS}`;
+    }
+    return { lines, truncated: overflow && lines.length > 0 };
+}
+
+/** The note wrapped at one size's line budget (3 lines by default, the roomiest tier). */
+export function wrapLabelNote(
+    raw: string | null | undefined,
+    measure: MeasureText,
+    maxWidth: number,
+    maxLines: number = NOTE_TIERS[NOTE_TIERS.length - 1].offsets.length,
+): string[] {
+    return wrapNoteCore(raw, measure, maxWidth, maxLines).lines;
+}
+
+export interface NoteLayout {
+    /** Font size the note prints at. */
+    size: number;
+    /** The lines, in order; the last ends with "…" when `truncated`. */
+    lines: string[];
+    /** Baseline of each line, in pt UNDER the Warranty line. */
+    offsets: number[];
+    /** True when even the smallest size could not hold the note. */
+    truncated: boolean;
+}
+
+/**
+ * Exactly what the label prints for a note: the first tier (10 pt × 2, then 8 pt × 2, then
+ * 7 pt × 3) that holds it whole; the last tier otherwise, cut with "…". `measure(text, size)` is
+ * the font's width of `text` at `size`. Empty note → null. Exported so a caller's live preview
+ * can show the size and lines before printing.
+ */
+export function layoutLabelNote(
+    raw: string | null | undefined,
+    measure: (text: string, size: number) => number,
+    maxWidth: number,
+): NoteLayout | null {
+    let last: NoteLayout | null = null;
+    for (const tier of NOTE_TIERS) {
+        const { lines, truncated } = wrapNoteCore(
+            raw,
+            (t) => measure(t, tier.size),
+            maxWidth,
+            tier.offsets.length,
+        );
+        if (lines.length === 0) return null;
+        last = { size: tier.size, lines, offsets: tier.offsets.slice(0, lines.length), truncated };
+        if (!truncated) return last;
+    }
+    return last;
 }
 
 // ============================================
@@ -233,6 +361,11 @@ export async function generateLabelsPdf(
         y -= MED_GAP;
         let cond = label.gradeName || "";
         if (label.deductionAbbrevs) cond += cond ? ` | ${label.deductionAbbrevs}` : label.deductionAbbrevs;
+        // 🔴 NO "regraded" mark on the label. A regraded device gets the normal label with its new
+        // grade; "regraded" is shown only in the app's UI. Robert, 2026-12-07: "i have NEVER asked
+        // for a REGRADED tag on the label, just in the UI, so the new label can be printed. I dont
+        // want nor need the label to say it was regraded." Rejected: a black REGRADED tag on this
+        // row (built in the first draft of hopla-labels#2, removed before review).
         page.drawText(cond, { x: MARGIN, y, size: FONT_DEFAULT, font, color: BLACK });
 
         // ── Separator ────────────────────────────────────────────
@@ -282,6 +415,19 @@ export async function generateLabelsPdf(
                 const wtW = font.widthOfTextAtSize(wt, FONT_DEFAULT);
                 page.drawImage(acI, { x: valX + wtW + 3, y: y - 1, width: ICON_SZ, height: ICON_SZ });
             }
+        }
+
+        // ── Note (1.2.0, optional) ───────────────────────────────
+        // Auto-sized note in the free band under Warranty; nothing else on the label moves.
+        {
+            const note = layoutLabelNote(
+                label.notes,
+                (t, size) => font.widthOfTextAtSize(t, size),
+                PAGE_WIDTH - 2 * MARGIN,
+            );
+            note?.lines.forEach((text, i) => {
+                page.drawText(text, { x: MARGIN, y: y - note.offsets[i], size: note.size, font, color: BLACK });
+            });
         }
 
         // ══════════════════════════════════════════════════════════
