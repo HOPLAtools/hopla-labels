@@ -58,12 +58,21 @@ const LOGO_H = 34;
 
 const BLACK = rgb(0, 0, 0);
 
-// Note band (1.2.0): three lines of 7 pt between Warranty (baseline 139) and the battery top
-// separator (102). Baselines 11, 19.5 and 28 pt under Warranty ≈ 128, 119.5 and 111 — the
-// descender of line 3 clears the separator by ~7 pt. Julio, 2026-12-08: «La nota en 3 líneas a 7 pt».
-const NOTE_FONT = 7;
-const NOTE_OFFSETS = [11, 19.5, 28];
-const NOTE_MAX_LINES = NOTE_OFFSETS.length;
+// Note band (1.2.0): the free band between Warranty (baseline 139) and the battery top separator
+// (102). The note AUTO-SIZES (Julio, 2026-12-08, "option 1"): it prints at the largest of these
+// that holds it without cutting — Robert's original 2 lines at 10 pt (baselines 125 and 112), else
+// 2 lines at 8 pt, else 3 lines at 7 pt; if even that overflows the last line ends with "…".
+// Offsets are baselines UNDER the Warranty line; every tier keeps its cap height under Warranty
+// and its last descender above the separator.
+export interface NoteTier {
+    size: number;
+    offsets: number[];
+}
+export const NOTE_TIERS: readonly NoteTier[] = [
+    { size: 10, offsets: [14, 27] },
+    { size: 8, offsets: [11, 21] },
+    { size: 7, offsets: [11, 19.5, 28] },
+];
 const ELLIPSIS = "…";
 
 // Bottom section: fixed positions in pt FROM PAGE BOTTOM
@@ -162,15 +171,15 @@ export type MeasureText = (text: string) => number;
  * left to right; a word wider than a whole line is broken by characters. Text that does not
  * fit ends the last line with "…". Pure — exported for tests.
  */
-export function wrapLabelNote(
+function wrapNoteCore(
     raw: string | null | undefined,
     measure: MeasureText,
     maxWidth: number,
-    maxLines: number = NOTE_MAX_LINES,
-): string[] {
+    maxLines: number,
+): { lines: string[]; truncated: boolean } {
     // eslint-disable-next-line no-control-regex
     const text = String(raw ?? "").replace(/[\u0000-\u001f\u007f\s]+/g, " ").trim();
-    if (!text || maxLines < 1) return [];
+    if (!text || maxLines < 1) return { lines: [], truncated: false };
 
     const lines: string[] = [];
     let line = "";
@@ -214,7 +223,54 @@ export function wrapLabelNote(
         while (last && measure(`${last}${ELLIPSIS}`) > maxWidth) last = last.slice(0, -1);
         lines[lines.length - 1] = `${last.trimEnd()}${ELLIPSIS}`;
     }
-    return lines;
+    return { lines, truncated: overflow && lines.length > 0 };
+}
+
+/** The note wrapped at one size's line budget (3 lines by default, the roomiest tier). */
+export function wrapLabelNote(
+    raw: string | null | undefined,
+    measure: MeasureText,
+    maxWidth: number,
+    maxLines: number = NOTE_TIERS[NOTE_TIERS.length - 1].offsets.length,
+): string[] {
+    return wrapNoteCore(raw, measure, maxWidth, maxLines).lines;
+}
+
+export interface NoteLayout {
+    /** Font size the note prints at. */
+    size: number;
+    /** The lines, in order; the last ends with "…" when `truncated`. */
+    lines: string[];
+    /** Baseline of each line, in pt UNDER the Warranty line. */
+    offsets: number[];
+    /** True when even the smallest size could not hold the note. */
+    truncated: boolean;
+}
+
+/**
+ * Exactly what the label prints for a note: the first tier (10 pt × 2, then 8 pt × 2, then
+ * 7 pt × 3) that holds it whole; the last tier otherwise, cut with "…". `measure(text, size)` is
+ * the font's width of `text` at `size`. Empty note → null. Exported so a caller's live preview
+ * can show the size and lines before printing.
+ */
+export function layoutLabelNote(
+    raw: string | null | undefined,
+    measure: (text: string, size: number) => number,
+    maxWidth: number,
+): NoteLayout | null {
+    let last: NoteLayout | null = null;
+    for (const tier of NOTE_TIERS) {
+        const { lines, truncated } = wrapNoteCore(
+            raw,
+            (t) => measure(t, tier.size),
+            maxWidth,
+            tier.offsets.length,
+        );
+        if (lines.length === 0) return null;
+        last = { size: tier.size, lines, offsets: tier.offsets.slice(0, lines.length), truncated };
+        if (!truncated) return last;
+    }
+    return last;
 }
 
 // ============================================
@@ -362,15 +418,15 @@ export async function generateLabelsPdf(
         }
 
         // ── Note (1.2.0, optional) ───────────────────────────────
-        // Three lines in the free band under Warranty; nothing else on the label moves.
+        // Auto-sized note in the free band under Warranty; nothing else on the label moves.
         {
-            const noteLines = wrapLabelNote(
+            const note = layoutLabelNote(
                 label.notes,
-                (s) => font.widthOfTextAtSize(s, NOTE_FONT),
+                (t, size) => font.widthOfTextAtSize(t, size),
                 PAGE_WIDTH - 2 * MARGIN,
             );
-            noteLines.forEach((text, i) => {
-                page.drawText(text, { x: MARGIN, y: y - NOTE_OFFSETS[i], size: NOTE_FONT, font, color: BLACK });
+            note?.lines.forEach((text, i) => {
+                page.drawText(text, { x: MARGIN, y: y - note.offsets[i], size: note.size, font, color: BLACK });
             });
         }
 

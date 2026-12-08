@@ -19,39 +19,58 @@ async function page(label: Partial<ProductLabelData>): Promise<Draw[]> {
   return p;
 }
 
-describe.skipIf(!hasTestFont)('notes on the label', () => {
-  it('a short note prints one line at 7 pt, baseline 128', async () => {
+const MEDIUM_NOTE = 'Screen replaced, charger and original box included, lot A'; // 56 chars
+const added = (plain: Draw[], withNote: Draw[]) =>
+  texts(withNote).filter((t) => !texts(plain).some((p) => p.text === t.text && p.y === t.y));
+
+describe.skipIf(!hasTestFont)('notes on the label — auto-size (10 pt → 8 pt → 7 pt)', () => {
+  it('a short note prints at 10 pt, baseline 125 — Robert\'s original layout', async () => {
     const note = texts(await page({ notes: 'Box 12' })).filter((t) => t.text === 'Box 12');
-    expect(note).toEqual([{ op: 'text', text: 'Box 12', x: 7, y: 128, size: 7 }]);
+    expect(note).toEqual([{ op: 'text', text: 'Box 12', x: 7, y: 125, size: 10 }]);
   });
 
-  it('a long note prints three lines (128, 119.5, 111), the third cut with "…"', async () => {
-    const plain = texts(await page({}));
-    const withNote = texts(await page({ notes: LONG_NOTE }));
-    const added = withNote.filter((t) => !plain.some((p) => p.text === t.text && p.y === t.y));
-    expect(added.map((t) => t.y)).toEqual([128, 119.5, 111]);
-    expect(added[2].text.endsWith('…')).toBe(true);
-    for (const t of added) {
-      expect(t.y).toBeGreaterThanOrEqual(105);
-      expect(t.y + t.size * 0.75).toBeLessThanOrEqual(136); // cap height stays under Warranty's line
-    }
+  it('a note that fits 2 lines at 10 pt keeps both lines at 125 and 112', async () => {
+    const out = added(await page({}), await page({ notes: 'Charger in the original box, lot A' }));
+    expect(out.map((t) => [t.y, t.size])).toEqual([[125, 10], [112, 10]]);
   });
 
-  it('a 90-character note fits in three lines without "…"', async () => {
+  it('a medium note (~56 chars) prints 2 lines at 8 pt', async () => {
+    expect(MEDIUM_NOTE.length).toBeGreaterThan(50);
+    const out = added(await page({}), await page({ notes: MEDIUM_NOTE }));
+    expect(out.map((t) => [t.y, t.size])).toEqual([[128, 8], [118, 8]]);
+    expect(out.some((t) => t.text.endsWith('…'))).toBe(false);
+  });
+
+  it('a 90-character note prints 3 lines at 7 pt, uncut', async () => {
     expect(NINETY_NOTE).toHaveLength(90);
-    const plain = texts(await page({}));
-    const added = texts(await page({ notes: NINETY_NOTE })).filter(
-      (t) => !plain.some((p) => p.text === t.text && p.y === t.y),
-    );
-    expect(added.length).toBeLessThanOrEqual(3);
-    expect(added.some((t) => t.text.endsWith('…'))).toBe(false);
+    const out = added(await page({}), await page({ notes: NINETY_NOTE }));
+    expect(out.map((t) => [t.y, t.size])).toEqual([[128, 7], [119.5, 7], [111, 7]]);
+    expect(out.some((t) => t.text.endsWith('…'))).toBe(false);
+  });
+
+  it('a note too long even for 3 lines at 7 pt ends with "…"', async () => {
+    const out = added(await page({}), await page({ notes: LONG_NOTE }));
+    expect(out).toHaveLength(3);
+    expect(out[2].text.endsWith('…')).toBe(true);
+  });
+
+  it('every tier stays inside the band (105 ≤ baseline, cap height under Warranty)', async () => {
+    for (const notes of ['Box 12', 'Charger in the original box, lot A', MEDIUM_NOTE, NINETY_NOTE, LONG_NOTE]) {
+      for (const t of added(await page({}), await page({ notes }))) {
+        expect(t.y).toBeGreaterThanOrEqual(105);
+        expect(t.y + t.size * 0.75).toBeLessThanOrEqual(136);
+      }
+    }
   });
 
   it('adding a note moves nothing else', async () => {
     const plain = await page({});
-    const withNote = await page({ notes: LONG_NOTE });
-    const others = withNote.filter((d) => !(d.op === 'text' && (d.y === 128 || d.y === 119.5 || d.y === 111)));
-    expect(others).toEqual(plain);
+    for (const notes of ['Box 12', MEDIUM_NOTE, NINETY_NOTE, LONG_NOTE]) {
+      const withNote = await page({ notes });
+      const extra = added(plain, withNote);
+      const others = withNote.filter((d) => !extra.includes(d as never));
+      expect(others).toEqual(plain);
+    }
   });
 });
 

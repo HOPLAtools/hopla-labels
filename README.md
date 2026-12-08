@@ -49,11 +49,11 @@ const pdfBytes: Uint8Array = await generateLabelsPdf(labels, {
 
 ### Optional note (1.2.0)
 
-`notes?: string | null` — printed in the band between Warranty and Battery: up to three lines at 7 pt,
-wrapped by measured width, the third cut with "…" when longer. A label without it prints
-exactly as in 1.1.0. It is printed, so keep personal and contact data out.
-`wrapLabelNote(text, measure, maxWidth)` returns the lines exactly as the label wraps them, for a
-live preview.
+`notes?: string | null` — printed in the band between Warranty and Battery, auto-sized: 2 lines at
+10 pt when it fits, else 2 lines at 8 pt, else 3 lines at 7 pt, cut with "…" if still longer. A
+label without it prints exactly as in 1.1.0. It is printed, so keep personal and contact data out.
+`layoutLabelNote(text, (t, size) => width, maxWidth)` returns `{ size, lines, offsets, truncated }`
+exactly as the label prints it, for a live preview.
 
 The label never says a device was regraded: a regraded device simply gets its new grade
 (Robert, 2026-12-07).

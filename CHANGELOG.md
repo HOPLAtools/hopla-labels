@@ -5,10 +5,13 @@
 One new OPTIONAL field on `ProductLabelData`. A caller that does not send it gets the 1.1.0
 label, pinned by a test that compares every draw call with one recorded from 1.1.0.
 
-- **`notes`** — a short note printed in the free band between Warranty and Battery: up to three
-  lines at 7 pt (baselines 128, 119.5 and 111 pt), wrapped by measured width, the third cut with "…". Nothing
-  else on the label moves. Layout from the `regrade-and-label-notes` plan (Task L1).
-- New export: `wrapLabelNote` (the note exactly as printed, for a live preview in the caller).
+- **`notes`** — a short note printed in the free band between Warranty and Battery. It
+  **auto-sizes**: 2 lines at 10 pt (Robert's layout, baselines 125 and 112) when it fits, else
+  2 lines at 8 pt, else 3 lines at 7 pt; if even that overflows, the last line ends with "…".
+  Wrapped by measured width. Nothing else on the label moves. Layout from the
+  `regrade-and-label-notes` plan (Task L1) + Julio's auto-size decision, 2026-12-08.
+- New exports: `layoutLabelNote` (the size, lines and baselines that will print — for a live
+  preview in the caller), `wrapLabelNote`, `NOTE_TIERS`.
 - **No regraded mark, on purpose.** A regraded device gets the normal label with its new grade;
   "regraded" shows only in the app (Robert, 2026-12-07: "I dont want nor need the label to say it
   was regraded"). A REGRADED tag was drafted and removed before review.
