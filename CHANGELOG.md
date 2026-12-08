@@ -5,8 +5,8 @@
 One new OPTIONAL field on `ProductLabelData`. A caller that does not send it gets the 1.1.0
 label, pinned by a test that compares every draw call with one recorded from 1.1.0.
 
-- **`notes`** — a short note printed in the free band between Warranty and Battery: two lines at
-  10 pt (baselines 125 and 112 pt), wrapped by measured width, the second cut with "…". Nothing
+- **`notes`** — a short note printed in the free band between Warranty and Battery: up to three
+  lines at 7 pt (baselines 128, 119.5 and 111 pt), wrapped by measured width, the third cut with "…". Nothing
   else on the label moves. Layout from the `regrade-and-label-notes` plan (Task L1).
 - New export: `wrapLabelNote` (the note exactly as printed, for a live preview in the caller).
 - **No regraded mark, on purpose.** A regraded device gets the normal label with its new grade;

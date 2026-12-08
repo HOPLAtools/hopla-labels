@@ -35,8 +35,8 @@ export interface ProductLabelData {
     bestBuyers: string | null;
     // ── 1.2.0 — OPTIONAL: a caller that does not send it gets the 1.1.0 label ──
     /**
-     * Short free-text note printed in the band between Warranty and Battery: two lines at
-     * 10 pt, wrapped by measured width, cut with "…" when longer. Empty/whitespace = nothing.
+     * Short free-text note printed in the band between Warranty and Battery: three lines at
+     * 7 pt, wrapped by measured width, cut with "…" when longer. Empty/whitespace = nothing.
      * The caller is responsible for keeping personal or contact data out (it is printed).
      */
     notes?: string | null;

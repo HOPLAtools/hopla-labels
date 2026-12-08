@@ -49,8 +49,8 @@ const pdfBytes: Uint8Array = await generateLabelsPdf(labels, {
 
 ### Optional note (1.2.0)
 
-`notes?: string | null` — printed in the band between Warranty and Battery: two lines at 10 pt,
-wrapped by measured width, the second cut with "…" when longer. A label without it prints
+`notes?: string | null` — printed in the band between Warranty and Battery: up to three lines at 7 pt,
+wrapped by measured width, the third cut with "…" when longer. A label without it prints
 exactly as in 1.1.0. It is printed, so keep personal and contact data out.
 `wrapLabelNote(text, measure, maxWidth)` returns the lines exactly as the label wraps them, for a
 live preview.

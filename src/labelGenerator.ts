@@ -58,13 +58,12 @@ const LOGO_H = 34;
 
 const BLACK = rgb(0, 0, 0);
 
-// Note band (1.2.0): two lines between Warranty (baseline 139) and the battery top separator
-// (102). Baselines 14 and 27 pt under Warranty ≈ 125 and 112 — the descender of line 2 clears
-// the separator by ~7 pt. Layout from Julio's plan `regrade-and-label-notes` (Task L1).
-const NOTE_FONT = 10;
-const NOTE_LINE_1 = 14;
-const NOTE_LINE_2 = 27;
-const NOTE_MAX_LINES = 2;
+// Note band (1.2.0): three lines of 7 pt between Warranty (baseline 139) and the battery top
+// separator (102). Baselines 11, 19.5 and 28 pt under Warranty ≈ 128, 119.5 and 111 — the
+// descender of line 3 clears the separator by ~7 pt. Julio, 2026-12-08: «La nota en 3 líneas a 7 pt».
+const NOTE_FONT = 7;
+const NOTE_OFFSETS = [11, 19.5, 28];
+const NOTE_MAX_LINES = NOTE_OFFSETS.length;
 const ELLIPSIS = "…";
 
 // Bottom section: fixed positions in pt FROM PAGE BOTTOM
@@ -363,16 +362,15 @@ export async function generateLabelsPdf(
         }
 
         // ── Note (1.2.0, optional) ───────────────────────────────
-        // Two lines in the free band under Warranty; nothing else on the label moves.
+        // Three lines in the free band under Warranty; nothing else on the label moves.
         {
             const noteLines = wrapLabelNote(
                 label.notes,
                 (s) => font.widthOfTextAtSize(s, NOTE_FONT),
                 PAGE_WIDTH - 2 * MARGIN,
             );
-            const offsets = [NOTE_LINE_1, NOTE_LINE_2];
             noteLines.forEach((text, i) => {
-                page.drawText(text, { x: MARGIN, y: y - offsets[i], size: NOTE_FONT, font, color: BLACK });
+                page.drawText(text, { x: MARGIN, y: y - NOTE_OFFSETS[i], size: NOTE_FONT, font, color: BLACK });
             });
         }
 
